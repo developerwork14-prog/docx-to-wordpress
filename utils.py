@@ -18,12 +18,23 @@ FAQ_SECTION_TITLES = {
 FAQ_QUESTION_RE = re.compile(r"^q\s*[:.-]\s*", re.IGNORECASE)
 FAQ_ANSWER_RE = re.compile(r"^a\s*[:.-]\s*", re.IGNORECASE)
 METADATA_LABELS = {
+    "page url": "page_url",
+    "page slug": "page_url",
+    "url": "page_url",
     "meta title": "meta_title",
     "seo title": "meta_title",
     "title tag": "meta_title",
     "meta description": "meta_description",
     "seo description": "meta_description",
 }
+
+METADATA_BLOCK_RE = re.compile(
+    r"(?:^|\s)(page\s+url|page\s+slug|url|meta\s+title|seo\s+title|title\s+tag|"
+    r"meta\s+description|seo\s+description)\s*:\s*(.*?)"
+    r"(?=\s+(?:page\s+url|page\s+slug|url|meta\s+title|seo\s+title|title\s+tag|"
+    r"meta\s+description|seo\s+description)\s*:|$)",
+    re.IGNORECASE | re.DOTALL,
+)
 
 
 def clean_whitespace(value: str) -> str:
@@ -92,6 +103,16 @@ def parse_metadata_line(text: str) -> tuple[str, str] | None:
                 return field, clean_whitespace(cleaned[len(prefix) :])
 
     return None
+
+
+def parse_metadata_block(text: str) -> dict[str, str]:
+    """Parse one paragraph containing multiple labeled metadata fields."""
+    fields: dict[str, str] = {}
+    for match in METADATA_BLOCK_RE.finditer(text or ""):
+        label = clean_whitespace(match.group(1)).lower()
+        field = METADATA_LABELS[label]
+        fields[field] = clean_whitespace(match.group(2))
+    return fields
 
 
 def truncate_words(text: str, max_chars: int) -> str:

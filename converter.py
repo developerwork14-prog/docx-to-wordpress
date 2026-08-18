@@ -26,6 +26,7 @@ from utils import (
     is_faq_section_title,
     is_question,
     parse_metadata_line,
+    parse_metadata_block,
     paragraph_html,
     strip_faq_label,
     truncate_words,
@@ -245,6 +246,16 @@ def convert_docx_to_post(file_obj: BinaryIO | BytesIO, category: str) -> Convert
     """Convert a DOCX file into one WP All Import-compatible post row."""
     document = _load_document(file_obj)
     blocks = _extract_blocks(document)
+
+    front_matter: dict[str, str] = {}
+    while blocks and isinstance(blocks[0], Paragraph):
+        text = blocks[0].text
+        parsed = parse_metadata_block(text)
+        if not parsed:
+            break
+        front_matter.update(parsed)
+        blocks.pop(0)
+
     title_index = _find_title_index(blocks)
 
     if title_index is None:
@@ -254,7 +265,8 @@ def convert_docx_to_post(file_obj: BinaryIO | BytesIO, category: str) -> Convert
     if not title:
         raise ConversionError("Missing title. The first non-empty line must be the blog title.")
 
-    slug = create_slug(title)
+    page_url = front_matter.get("page_url", "").strip().strip("/")
+    slug = create_slug(page_url or title)
     if not slug:
         raise ConversionError("The title could not be converted into a valid slug.")
 
@@ -272,8 +284,11 @@ def convert_docx_to_post(file_obj: BinaryIO | BytesIO, category: str) -> Convert
         post_status="publish",
         post_type="post",
         post_category=clean_whitespace(category),
-        meta_title=truncate_words(explicit_meta_title or title, 60),
-        meta_description=truncate_words(explicit_meta_description or first_paragraph, 155),
+        meta_title=truncate_words(explicit_meta_title or front_matter.get("meta_title") or title, 60),
+        meta_description=truncate_words(
+            explicit_meta_description or front_matter.get("meta_description") or first_paragraph,
+            155,
+        ),
         post_content=post_content,
     )
 
